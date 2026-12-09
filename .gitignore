@@ -1,0 +1,11 @@
+.meta-panel-trigger
+meta.bat
+node_modules/
+.next/
+dist/
+.env*
+!.env.example
+.agents/
+.aider-desk/
+meta
+supabase/.temp/
