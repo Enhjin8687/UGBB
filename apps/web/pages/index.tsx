@@ -1,5 +1,6 @@
 import { Layout } from '../components/Layout';
 import { projects } from '../lib/data';
+import Link from 'next/link';
 
 export default function Dashboard() {
   return (
@@ -9,7 +10,7 @@ export default function Dashboard() {
           <p className="eyebrow">Өнөөдрийн хяналт</p>
           <h1>Сайн байна уу</h1>
         </div>
-        <button className="primary-button">+ Шинэ ажил</button>
+        <Link className="primary-button" href="/projects">+ Шинэ ажил</Link>
       </section>
 
       <section className="stat-grid">
@@ -23,7 +24,7 @@ export default function Dashboard() {
         <article className="panel wide">
           <div className="panel-header">
             <div><p className="eyebrow">Ажлын мөр</p><h2>Сүүлийн үйл явдал</h2></div>
-            <button className="text-button">Бүгдийг харах</button>
+            <Link className="text-button" href="/projects">Бүгдийг харах</Link>
           </div>
           <div className="table">
             {projects.length === 0 ? (

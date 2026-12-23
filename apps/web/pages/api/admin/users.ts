@@ -8,7 +8,7 @@ import {
 } from '../../../lib/server/require-user';
 import { writeAdminLog, writeErrorNotification } from '../../../lib/server/admin-log';
 
-const roles = ['manager', 'accountant', 'worker', 'viewer'] as const;
+const roles = ['owner', 'admin', 'manager', 'accountant', 'worker', 'viewer'] as const;
 type ManagedRole = (typeof roles)[number];
 
 function isManagedRole(role: unknown): role is ManagedRole {

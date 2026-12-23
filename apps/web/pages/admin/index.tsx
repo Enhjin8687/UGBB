@@ -4,6 +4,8 @@ import { useAuth } from '../../lib/auth/AuthProvider';
 import { getSupabaseBrowserClient } from '../../lib/supabase/browser';
 
 const roles = [
+  { value: 'owner', label: 'Эзэн' },
+  { value: 'admin', label: 'Админ' },
   { value: 'manager', label: 'Менежер' },
   { value: 'accountant', label: 'Нягтлан' },
   { value: 'worker', label: 'Ажилтан' },

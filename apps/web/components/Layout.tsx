@@ -9,6 +9,7 @@ const SYSTEM_ADMIN_EMAIL = 'enkhjin.u1@gmail.com';
 const navigation = [
   { href: '/', label: 'Нүүр', short: 'Н' },
   { href: '/clients', label: 'Харилцагч', short: 'Х' },
+  { href: '/organizations', label: 'Байгууллага', short: 'Б' },
   { href: '/projects', label: 'Ажил', short: 'А' },
   { href: '/employees', label: 'Ажилтан', short: 'Ж' },
   { href: '/accounting', label: 'Санхүү', short: 'С' },
@@ -16,14 +17,18 @@ const navigation = [
 ];
 
 const roleNavigation: Record<string, string[]> = {
+  owner: navigation.map((item) => item.href),
+  admin: navigation.map((item) => item.href),
   manager: navigation.map((item) => item.href),
-  accountant: ['/', '/clients', '/projects', '/accounting', '/acts'],
-  worker: ['/', '/projects', '/employees'],
+  accountant: ['/', '/clients', '/organizations', '/projects', '/accounting', '/acts'],
+  worker: ['/', '/organizations', '/projects', '/employees'],
   viewer: navigation.map((item) => item.href),
-  unassigned: ['/'],
+  unassigned: ['/', '/organizations'],
 };
 
 const roleLabels: Record<string, string> = {
+  owner: 'Эзэн',
+  admin: 'Админ',
   manager: 'Менежер',
   accountant: 'Нягтлан',
   worker: 'Ажилтан',
@@ -48,7 +53,10 @@ export function Layout({ children }: { children: ReactNode }) {
     router.pathname.startsWith('/admin') && !isSystemAdmin ||
     !router.pathname.startsWith('/admin') &&
       router.pathname !== '/login' &&
-      !allowedNavigation.some((item) => item.href === router.pathname);
+      !allowedNavigation.some((item) =>
+        router.pathname === item.href ||
+        (item.href !== '/' && router.pathname.startsWith(`${item.href}/`)),
+      );
 
   useEffect(() => {
     if (loading || router.pathname === '/login') {
