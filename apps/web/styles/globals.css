@@ -166,6 +166,8 @@ button { cursor: pointer; }
 
 .job-create-panel { background: white; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
 .job-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; padding: 18px; }
+.job-form-grid.job-contract-price { grid-template-columns: minmax(220px,1fr) minmax(0,2fr); align-items: end; }
+.job-contract-price .job-hint { margin: 0; align-self: stretch; }
 .job-form-grid label { display: grid; gap: 7px; color: var(--ink); font-size: 12px; font-weight: 700; }
 .job-form-grid input, .job-form-grid select, .job-form-grid textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); padding: 10px 11px; outline: none; }
 .job-form-grid input, .job-form-grid select { height: 40px; }
@@ -176,6 +178,7 @@ button { cursor: pointer; }
 .task-checkboxes { display: flex; flex-wrap: wrap; gap: 10px; border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 18px; }
 .task-checkboxes legend { float: left; width: 100%; margin-bottom: 8px; color: var(--muted); font-size: 11px; font-weight: 800; }
 .task-checkboxes label { display: flex; align-items: center; gap: 7px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font-size: 12px; }
+.job-task-type p { flex: 0 0 100%; margin: -4px 0 2px; color: var(--muted); font-size: 11px; }
 .job-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 18px; }
 .job-card-status { display: grid; gap: 6px; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; color: var(--muted); font-size: 10px; }
 .job-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; }
@@ -184,6 +187,10 @@ button { cursor: pointer; }
 .job-detail-heading h1 { margin: 5px 0 7px; font-size: 24px; }
 .job-detail-heading p { margin: 0; color: var(--muted); font-size: 12px; }
 .job-detail-badges { display: flex; gap: 7px; }
+.job-optional-fields { border-top: 1px solid var(--line); padding: 14px 18px; }
+.job-optional-fields > summary, .worker-optional-fields > summary { color: var(--blue); cursor: pointer; font-size: 12px; font-weight: 700; }
+.job-optional-fields .job-form-grid { padding: 14px 0 0; }
+.worker-optional-fields .job-form-grid { grid-template-columns: repeat(2, minmax(0,1fr)); padding: 12px 0 0; }
 .job-summary { grid-template-columns: repeat(4, minmax(0,1fr)); }
 .progress-tracker { display: grid; grid-template-columns: 1fr 60px; align-items: center; gap: 12px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
 .progress-tracker > div { height: 8px; overflow: hidden; border-radius: 20px; background: #edf0f5; }
@@ -198,7 +205,22 @@ button { cursor: pointer; }
 .detail-grid small, .detail-grid strong { display: block; }
 .detail-grid small { color: var(--muted); margin-bottom: 8px; }
 .detail-grid strong { font-size: 13px; }
+.job-status-form { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 16px; }
+.job-status-form label { display: grid; gap: 7px; min-width: 220px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.job-status-form select { height: 40px; border: 1px solid var(--line); border-radius: 8px; background: white; padding: 0 10px; }
+.job-status-form > label > strong { min-height: 40px; display: flex; align-items: center; }
+.job-hint { margin: 14px 0; padding: 11px 13px; border-radius: 8px; background: #f3f6fc; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.job-warning { margin: 14px 0; padding: 11px 13px; border-left: 3px solid #d99500; border-radius: 6px; background: #fff8e6; color: #684d11; font-size: 12px; line-height: 1.6; }
+.payment-summary { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 14px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 9px; background: #fafbfc; color: var(--muted); font-size: 12px; }
+.payment-summary strong { display: block; margin-top: 5px; color: var(--ink); font-size: 14px; }
+.form-error p { margin: 0; }
+.form-error details { margin-top: 7px; }
+.form-error summary { cursor: pointer; }
+.form-error code { display: block; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-row { min-height: 64px; display: grid; grid-template-columns: minmax(180px,1fr) auto 180px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.finance-item-row { grid-template-columns: minmax(150px,1fr) auto auto minmax(150px,auto); }
+.transport-cost-row { grid-template-columns: minmax(150px,1fr) auto minmax(150px,auto); }
+.finance-item-row .row-actions, .transport-cost-row .row-actions { flex-wrap: wrap; }
 .task-row:last-child { border-bottom: 0; }
 .task-row strong, .task-row small { display: block; }
 .task-row small { color: var(--muted); margin-top: 5px; }
@@ -229,6 +251,7 @@ button { cursor: pointer; }
   .logout-button { display: none; }
   .main { grid-column: 2; }
   .dashboard-grid { grid-template-columns: 1fr; }
+  .job-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .client-grid, .project-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
@@ -265,6 +288,18 @@ button { cursor: pointer; }
   .act-row { grid-template-columns: minmax(0,1fr) auto; }
   .act-row > :nth-child(3) { display: none; }
   .act-row .row-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  .job-form-grid { grid-template-columns: 1fr; }
+  .job-form-grid.job-contract-price { grid-template-columns: 1fr; }
+  .job-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .job-detail-heading { gap: 12px; flex-direction: column; }
+  .job-status-form { align-items: stretch; flex-direction: column; }
+  .job-status-form label { min-width: 0; }
+  .task-row { grid-template-columns: minmax(0,1fr) auto; padding: 10px 0; }
+  .finance-item-row, .transport-cost-row { grid-template-columns: minmax(0,1fr) auto; }
+  .finance-item-row .row-actions, .transport-cost-row .row-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .payment-row .row-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .task-row > select { grid-column: 1 / -1; width: 100%; }
+  .worker-optional-fields .job-form-grid { grid-template-columns: 1fr; }
   .login-card { padding: 24px; }
   .admin-user-form { grid-template-columns: 1fr; }
   .admin-user-row { grid-template-columns: 1fr 1fr; }
