@@ -70,7 +70,7 @@ export default function OrganizationsPage() {
       return;
     }
 
-    setSuccess('Байгууллага бүртгэгдлээ. Та эзэмшигч эрхээр бүртгэгдсэн.');
+    setSuccess('Ажлын байгууллага бүртгэгдлээ. Та эзэмшигч эрхээр бүртгэгдсэн.');
     formElement.reset();
     await loadOrganizations();
     setSaving(false);
@@ -82,12 +82,12 @@ export default function OrganizationsPage() {
   return (
     <Layout>
       <section className="page-heading">
-        <div><p className="eyebrow">Байгууллагын мэдээлэл</p><h1>Байгууллага</h1></div>
+        <div><p className="eyebrow">Ажлын орчны тохиргоо</p><h1>Өөрийн байгууллага</h1></div>
       </section>
 
       <section className="panel organization-panel">
         <div className="panel-header">
-          <div><p className="eyebrow">Эхний тохиргоо</p><h2>Байгууллага бүртгэх</h2></div>
+          <div><p className="eyebrow">Эхний тохиргоо</p><h2>Ажлын байгууллага бүртгэх</h2></div>
         </div>
         <p className="organization-help">
           Бүртгүүлсэн хэрэглэгч байгууллагын эзэмшигч болж, ажлын бүртгэл үүсгэх эрхтэй болно.
@@ -100,19 +100,19 @@ export default function OrganizationsPage() {
           <label className="wide-field">Хаяг<input name="address" maxLength={300} /></label>
           {error && <p className="form-error wide-field" role="alert">{error}</p>}
           {success && <p className="form-success wide-field" role="status">{success}</p>}
-          <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Бүртгэж байна…' : 'Байгууллага бүртгэх'}</button>
+          <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Бүртгэж байна…' : 'Ажлын байгууллага бүртгэх'}</button>
         </form>
       </section>
 
       <section className="panel organization-panel">
         <div className="panel-header">
-          <div><p className="eyebrow">Supabase дахь бүртгэл</p><h2>Миний байгууллагууд</h2></div>
+          <div><p className="eyebrow">Supabase дахь бүртгэл</p><h2>Миний ажлын байгууллагууд</h2></div>
           <span className="admin-count">{organizations.length} бүртгэл</span>
         </div>
         {loading ? (
           <div className="empty-state">Байгууллагын мэдээлэл ачаалж байна…</div>
         ) : organizations.length === 0 ? (
-          <div className="empty-state">Байгууллага бүртгэгдээгүй байна.</div>
+          <div className="empty-state">Ажлын байгууллага бүртгэгдээгүй байна.</div>
         ) : (
           <div className="organization-list">
             {organizations.map((organization) => (

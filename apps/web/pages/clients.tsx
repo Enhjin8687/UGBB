@@ -1,190 +1,220 @@
-import { Layout } from '../components/Layout';
-import { getSupabaseBrowserClient } from '../lib/supabase/browser';
-import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import { Layout } from '../components/Layout';
+import {
+  OrganizationFormModal,
+  type ClientOrganization,
+} from '../components/organizations/OrganizationFormModal';
+import { getSupabaseBrowserClient } from '../lib/supabase/browser';
 
-type Organization = { id: string; name: string };
-type Client = {
-  id: string;
-  organization_id: string;
-  name: string;
-  registration_number: string | null;
-  contact_name: string | null;
-  phone: string | null;
-  email: string | null;
-  address: string | null;
+type TenantOrganization = { id: string; name: string };
+type OrganizationRow = ClientOrganization & {
+  contacts: Array<{ id: string }>;
 };
 
-export default function ClientsPage() {
+export default function OrganizationsPage() {
   const supabase = getSupabaseBrowserClient();
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [organizationId, setOrganizationId] = useState('');
-  const [clients, setClients] = useState<Client[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [tenantOrganizations, setTenantOrganizations] = useState<TenantOrganization[]>([]);
+  const [tenantOrganizationId, setTenantOrganizationId] = useState('');
+  const [organizations, setOrganizations] = useState<OrganizationRow[]>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [showForm, setShowForm] = useState(false);
 
   useEffect(() => {
-    async function loadOrganizations() {
+    let active = true;
+    async function loadTenantOrganizations() {
       if (!supabase) {
-        setError('Supabase тохиргоо хийгдээгүй байна.');
+        setError('Системийн мэдээлэл бэлэн биш байна. Дахин нэвтэрч оролдоно уу.');
         setLoading(false);
         return;
       }
+
       const { data, error: loadError } = await supabase
         .from('organizations')
         .select('id, name')
         .order('name');
+
+      if (!active) return;
       if (loadError) {
-        setError(loadError.message);
-      } else {
-        const rows = (data ?? []) as Organization[];
-        setOrganizations(rows);
-        setOrganizationId((current) => current || rows[0]?.id || '');
+        console.error('Байгууллагын жагсаалт унших хүсэлт бүтэлгүй:', loadError.message);
+        setError('Байгууллагын мэдээлэл ачаалж чадсангүй.');
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      const rows = (data ?? []) as TenantOrganization[];
+      setTenantOrganizations(rows);
+      setTenantOrganizationId((current) =>
+        rows.some((organization) => organization.id === current)
+          ? current
+          : rows[0]?.id ?? '',
+      );
+      if (rows.length === 0) setLoading(false);
     }
-    void loadOrganizations();
+
+    void loadTenantOrganizations();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    async function loadClients() {
-      if (!supabase || !organizationId) {
-        setClients([]);
+    let active = true;
+    async function loadOrganizations() {
+      if (!supabase || !tenantOrganizationId) {
+        setOrganizations([]);
+        if (tenantOrganizations.length > 0) setLoading(false);
         return;
       }
+
       setLoading(true);
+      setError('');
       const { data, error: loadError } = await supabase
         .from('clients')
-        .select('id, organization_id, name, registration_number, contact_name, phone, email, address')
-        .eq('organization_id', organizationId)
+        .select('id, organization_id, name, registration_number, notes, contacts:client_contacts(id)')
+        .eq('organization_id', tenantOrganizationId)
         .order('name');
+
+      if (!active) return;
       if (loadError) {
-        setError(loadError.message);
+        console.error('Харилцагч байгууллагын жагсаалт унших хүсэлт бүтэлгүй:', loadError.message);
+        setError('Байгууллагын мэдээлэл ачаалж чадсангүй.');
       } else {
-        setClients((data ?? []) as Client[]);
+        setOrganizations((data ?? []) as OrganizationRow[]);
       }
       setLoading(false);
     }
-    void loadClients();
-  }, [organizationId]);
 
-  async function saveClient(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!supabase || !organizationId) return;
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    const targetOrganizationId = editingClient?.organization_id ?? organizationId;
-    setSaving(true);
-    setError('');
-    const payload = {
-      organization_id: editingClient?.organization_id ?? organizationId,
-      name: String(form.get('name') ?? '').trim(),
-      registration_number: String(form.get('registration_number') ?? '').trim() || null,
-      contact_name: String(form.get('contact_name') ?? '').trim() || null,
-      phone: String(form.get('phone') ?? '').trim() || null,
-      email: String(form.get('email') ?? '').trim() || null,
-      address: String(form.get('address') ?? '').trim() || null,
-    };
-    const result = editingClient
-      ? await supabase.from('clients').update(payload).eq('id', editingClient.id)
-      : await supabase.from('clients').insert(payload);
-    if (result.error) {
-      setError(result.error.message);
-      setSaving(false);
-      return;
-    }
-    formElement.reset();
+    void loadOrganizations();
+    return () => { active = false; };
+  }, [tenantOrganizationId, tenantOrganizations.length]);
+
+  const filteredOrganizations = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    if (!query) return organizations;
+    return organizations.filter((organization) =>
+      `${organization.name} ${organization.registration_number ?? ''}`
+        .toLocaleLowerCase()
+        .includes(query),
+    );
+  }, [organizations, search]);
+
+  function handleSaved(organization: ClientOrganization) {
+    setOrganizations((current) => [
+      ...current.filter((item) => item.id !== organization.id),
+      { ...organization, contacts: current.find((item) => item.id === organization.id)?.contacts ?? [] },
+    ].sort((a, b) => a.name.localeCompare(b.name, 'mn')));
     setShowForm(false);
-    setEditingClient(null);
-    setSaving(false);
-    const { data, error: loadError } = await supabase
-      .from('clients')
-      .select('id, organization_id, name, registration_number, contact_name, phone, email, address')
-      .eq('organization_id', targetOrganizationId)
-      .order('name');
-    if (loadError) setError(loadError.message);
-    else setClients((data ?? []) as Client[]);
-  }
-
-  async function deleteClient(client: Client) {
-    if (!supabase || !window.confirm(`"${client.name}" харилцагчийг устгах уу? Ажил болон төслийн холбоосууд сална.`)) return;
-    setSaving(true);
-    setError('');
-    const { error: deleteError } = await supabase.from('clients').delete().eq('id', client.id);
-    if (deleteError) {
-      setError(deleteError.message);
-      setSaving(false);
-      return;
-    }
-    const { data, error: loadError } = await supabase
-      .from('clients')
-      .select('id, organization_id, name, registration_number, contact_name, phone, email, address')
-      .eq('organization_id', client.organization_id)
-      .order('name');
-    if (loadError) setError(loadError.message);
-    else setClients((data ?? []) as Client[]);
-    setSaving(false);
   }
 
   return (
     <Layout>
-      <section className="page-heading">
-        <div><p className="eyebrow">Байгууллагын мэдээлэл</p><h1>Харилцагч</h1></div>
+      <section className="page-heading organizations-heading">
+        <div>
+          <p className="eyebrow">Харилцагч байгууллагын бүртгэл</p>
+          <h1>Байгууллагууд</h1>
+        </div>
         <div className="header-actions">
-          {organizations.length > 1 && (
-            <select aria-label="Байгууллага сонгох" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)} disabled={showForm}>
-              {organizations.map((organization) => <option value={organization.id} key={organization.id}>{organization.name}</option>)}
+          {tenantOrganizations.length > 1 && (
+            <label className="visually-hidden" htmlFor="tenant-organization">Ажлын байгууллага</label>
+          )}
+          {tenantOrganizations.length > 1 && (
+            <select
+              id="tenant-organization"
+              aria-label="Ажлын байгууллага сонгох"
+              value={tenantOrganizationId}
+              onChange={(event) => setTenantOrganizationId(event.target.value)}
+            >
+              {tenantOrganizations.map((organization) => (
+                <option key={organization.id} value={organization.id}>{organization.name}</option>
+              ))}
             </select>
           )}
-          <button className="primary-button" onClick={() => { setEditingClient(null); setShowForm(true); }} disabled={!organizationId}>+ Харилцагч нэмэх</button>
+          {tenantOrganizationId && (
+            <button className="primary-button" onClick={() => setShowForm(true)}>
+              + Байгууллага нэмэх
+            </button>
+          )}
         </div>
       </section>
+
       {error && <p className="form-error" role="alert">{error}</p>}
-      {organizations.length === 0 && !loading && (
-        <div className="empty-state wide-empty">Эхлээд <Link href="/organizations">байгууллага бүртгэнэ үү</Link>.</div>
+
+      {!loading && tenantOrganizations.length === 0 && !error && (
+        <section className="panel organizations-empty">
+          <h2>Ажлын байгууллага бүртгэгдээгүй байна</h2>
+          <p>Эхлээд системд өөрийн байгууллагыг бүртгүүлнэ үү.</p>
+          <Link className="primary-button" href="/organizations">Өөрийн байгууллага бүртгэх</Link>
+        </section>
       )}
-      {showForm && (
-        <form key={editingClient?.id ?? 'new-client'} className="job-create-panel" onSubmit={saveClient}>
-          <div className="panel-header"><div><p className="eyebrow">{editingClient ? 'Бүртгэл засах' : 'Шинэ бүртгэл'}</p><h2>Харилцагчийн мэдээлэл</h2></div><button type="button" className="text-button" onClick={() => { setShowForm(false); setEditingClient(null); }}>Хаах</button></div>
-          <div className="job-form-grid">
-            <label>Нэр <span className="required">*</span><input name="name" required maxLength={200} defaultValue={editingClient?.name ?? ''} /></label>
-            <label>Регистрийн дугаар<input name="registration_number" maxLength={50} defaultValue={editingClient?.registration_number ?? ''} /></label>
-            <label>Холбоо барих хүн<input name="contact_name" maxLength={160} defaultValue={editingClient?.contact_name ?? ''} /></label>
-            <label>Утас<input name="phone" maxLength={40} defaultValue={editingClient?.phone ?? ''} /></label>
-            <label>Имэйл<input name="email" type="email" maxLength={254} defaultValue={editingClient?.email ?? ''} /></label>
-            <label>Хаяг<input name="address" maxLength={300} defaultValue={editingClient?.address ?? ''} /></label>
-          </div>
-          <div className="job-form-actions"><button className="secondary-button" type="button" onClick={() => { setShowForm(false); setEditingClient(null); }}>Цуцлах</button><button className="primary-button" type="submit" disabled={saving}>{saving ? 'Хадгалж байна…' : editingClient ? 'Өөрчлөлт хадгалах' : 'Харилцагч бүртгэх'}</button></div>
-        </form>
-      )}
-      <section className="panel">
-        <div className="panel-header">
-          <div><p className="eyebrow">Нийт {clients.length} харилцагч</p><h2>Бүртгэлтэй байгууллагууд</h2></div>
-        </div>
-        <div className="client-grid">
-          {loading ? <div className="empty-state wide-empty">Харилцагчийн мэдээлэл ачаалж байна…</div> : clients.length === 0 ? (
-            <div className="empty-state wide-empty">Одоохондоо харилцагч бүртгэгдээгүй байна.</div>
-          ) : clients.map((client) => (
-            <article className="client-card" key={client.id}>
-              <div className="client-avatar">{client.name.slice(0, 2)}</div>
-              <div className="client-name"><strong>{client.name}</strong><small>РД: {client.registration_number || 'Бүртгээгүй'}</small></div>
-              <dl>
-                <div><dt>Холбоо барих</dt><dd>{client.contact_name || '—'}</dd></div>
-                <div><dt>Утас</dt><dd>{client.phone || '—'}</dd></div>
-                <div><dt>Имэйл</dt><dd>{client.email || '—'}</dd></div>
-                <div><dt>Хаяг</dt><dd>{client.address || '—'}</dd></div>
-              </dl>
-              <div className="client-card-actions">
-                <button className="secondary-button" onClick={() => { setOrganizationId(client.organization_id); setEditingClient(client); setShowForm(true); }} disabled={saving}>Засах</button>
-                <button className="secondary-button" onClick={() => void deleteClient(client)} disabled={saving}>Устгах</button>
+
+      {tenantOrganizationId && (
+        <>
+          <section className="panel organizations-list-panel">
+            <div className="panel-header organizations-list-header">
+              <div>
+                <p className="eyebrow">{organizations.length} бүртгэл</p>
+                <h2>Бүртгэлтэй байгууллагууд</h2>
               </div>
-            </article>
-          ))}
-        </div>
-      </section>
+              <input
+                className="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Нэр, регистрээр хайх"
+                aria-label="Байгууллагын нэр эсвэл регистрээр хайх"
+              />
+            </div>
+
+            {loading ? (
+              <div className="empty-state">Мэдээлэл ачаалж байна…</div>
+            ) : error ? (
+              <div className="empty-state">Мэдээллийг харуулах боломжгүй байна.</div>
+            ) : filteredOrganizations.length === 0 ? (
+              <div className="empty-state">
+                {search ? 'Хайлтад тохирох байгууллага олдсонгүй.' : 'Одоогоор байгууллага бүртгэгдээгүй байна.'}
+              </div>
+            ) : (
+              <>
+                <div className="organization-table organization-table-head" aria-hidden="true">
+                  <span>Байгууллагын нэр</span><span>Регистр</span><span>Харилцах хүний тоо</span><span>Үйлдэл</span>
+                </div>
+                <div className="organization-table-body">
+                  {filteredOrganizations.map((organization) => (
+                    <div className="organization-table organization-table-row" key={organization.id}>
+                      <Link className="organization-table-name" href={`/clients/${organization.id}`}>
+                        {organization.name}
+                      </Link>
+                      <span>{organization.registration_number || '—'}</span>
+                      <span>{organization.contacts?.length ?? 0}</span>
+                      <Link className="secondary-button organization-open" href={`/clients/${organization.id}`}>Нээх</Link>
+                    </div>
+                  ))}
+                </div>
+                <div className="organization-mobile-list">
+                  {filteredOrganizations.map((organization) => (
+                    <article className="organization-mobile-card" key={organization.id}>
+                      <Link href={`/clients/${organization.id}`} className="organization-table-name">
+                        {organization.name}
+                      </Link>
+                      <span>Регистр: {organization.registration_number || '—'}</span>
+                      <span>Харилцах хүн: {organization.contacts?.length ?? 0}</span>
+                      <Link className="secondary-button" href={`/clients/${organization.id}`}>Дэлгэрэнгүй</Link>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      )}
+
+      {showForm && tenantOrganizationId && (
+        <OrganizationFormModal
+          tenantOrganizationId={tenantOrganizationId}
+          onClose={() => setShowForm(false)}
+          onSaved={handleSaved}
+        />
+      )}
     </Layout>
   );
 }

@@ -2,6 +2,15 @@ import { Layout } from '../components/Layout';
 import { getSupabaseBrowserClient } from '../lib/supabase/browser';
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
+import {
+  ContactFormModal,
+  type ClientContact,
+} from '../components/organizations/ContactFormModal';
+import {
+  OrganizationFormModal,
+  type ClientOrganization,
+} from '../components/organizations/OrganizationFormModal';
 
 type JobRow = {
   id: string;
@@ -18,6 +27,7 @@ type JobRow = {
   has_electrical: boolean;
   revenue: string | number | null;
   client_id: string | null;
+  client_contact_id: string | null;
   responsible_employee_id: string | null;
   description: string | null;
   job_status: string;
@@ -78,19 +88,25 @@ function friendlyJobError(message: string, code?: string) {
     return 'Ажил архивлахын өмнө гүйцэтгэл, тооцоо, акт, нэхэмжлэх, баримт, төлбөрийг бүрэн болгоно уу.';
   }
   if (code === '23505') return 'Ийм бүртгэл өмнө нь байна.';
-  if (code === '23503') return 'Харилцагч эсвэл ажилтны сонголтоо шалгана уу.';
+  if (code === '23503') return 'Байгууллага, харилцах хүн эсвэл ажилтны сонголтоо шалгана уу.';
   if (code === '23514' || code === '22P02') return 'Оруулсан мэдээллээ шалгаад дахин оролдоно уу.';
   return 'Үйлдэл амжилтгүй боллоо. Техникийн дэлгэрэнгүйг нээнэ үү.';
 }
 
 export default function ProjectsPage() {
+  const router = useRouter();
   const supabase = getSupabaseBrowserClient();
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [clientContacts, setClientContacts] = useState<ClientContact[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [organizationId, setOrganizationId] = useState('');
+  const [clientId, setClientId] = useState('');
+  const [clientContactId, setClientContactId] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [showOrganizationModal, setShowOrganizationModal] = useState(false);
+  const [showContactModal, setShowContactModal] = useState(false);
   const [editingJob, setEditingJob] = useState<JobRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -116,7 +132,7 @@ export default function ProjectsPage() {
     const [{ data: orgs, error: orgError }, { data: jobRows, error: jobError }] =
       await Promise.all([
         supabase.from('organizations').select('id, name').order('name'),
-        supabase.from('jobs').select('id, organization_id, display_id, location, work_date, work_description, name, has_production, has_repair, has_transport, has_installation, has_electrical, revenue, client_id, responsible_employee_id, description, job_status, execution_status, payment_status').order('work_date', { ascending: false }),
+        supabase.from('jobs').select('id, organization_id, display_id, location, work_date, work_description, name, has_production, has_repair, has_transport, has_installation, has_electrical, revenue, client_id, client_contact_id, responsible_employee_id, description, job_status, execution_status, payment_status').order('work_date', { ascending: false }),
       ]);
     if (orgError || jobError) {
       const requestError = orgError ?? jobError;
@@ -144,6 +160,9 @@ export default function ProjectsPage() {
       }
       setClients((clientRows ?? []) as Client[]);
       setEmployees((employeeRows ?? []) as Employee[]);
+    } else {
+      setClients([]);
+      setEmployees([]);
     }
     setLoading(false);
   }
@@ -152,18 +171,50 @@ export default function ProjectsPage() {
     void load();
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    async function loadClientContacts() {
+      if (!supabase || !clientId) {
+        setClientContacts([]);
+        if (!clientId) setClientContactId('');
+        return;
+      }
+
+      const { data, error: contactsError } = await supabase
+        .from('client_contacts')
+        .select('id, organization_id, client_id, name, phone, email, notes')
+        .eq('client_id', clientId)
+        .order('name');
+
+      if (!active) return;
+      if (contactsError) {
+        reportJobError(contactsError.message, contactsError.code);
+        setClientContacts([]);
+        setClientContactId('');
+        return;
+      }
+      const rows = (data ?? []) as ClientContact[];
+      setClientContacts(rows);
+      setClientContactId((current) =>
+        rows.some((contact) => contact.id === current) ? current : '',
+      );
+    }
+
+    void loadClientContacts();
+    return () => { active = false; };
+  }, [clientId]);
+
+  useEffect(() => {
+    if (router.isReady && router.query.new === '1' && organizationId) {
+      setShowForm(true);
+    }
+  }, [organizationId, router]);
+
   async function createJob(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    const hasTaskType = ['has_production', 'has_repair', 'has_transport', 'has_installation', 'has_electrical']
-      .some((field) => form.get(field) === 'on');
-    if (!editingJob && !hasTaskType) {
-      setError('Явцыг хянахын тулд ажлын төрлөөс дор хаяж нэгийг сонгоно уу.');
-      setErrorDetail('');
-      return;
-    }
     setSaving(true);
     setError('');
     setErrorDetail('');
@@ -179,7 +230,8 @@ export default function ProjectsPage() {
       p_has_installation: form.get('has_installation') === 'on',
       p_has_electrical: form.get('has_electrical') === 'on',
       p_revenue: form.get('revenue') ? Number(form.get('revenue')) : null,
-      p_client_id: form.get('client_id') ? String(form.get('client_id')) : null,
+      p_client_id: clientId || null,
+      p_client_contact_id: clientContactId || null,
       p_responsible_employee_id: form.get('responsible_employee_id') ? String(form.get('responsible_employee_id')) : null,
       p_description: String(form.get('description') ?? '').trim() || null,
     };
@@ -196,6 +248,7 @@ export default function ProjectsPage() {
           has_electrical: payload.p_has_electrical,
           revenue: payload.p_revenue,
           client_id: payload.p_client_id,
+          client_contact_id: payload.p_client_contact_id,
           responsible_employee_id: payload.p_responsible_employee_id,
           description: payload.p_description,
         }).eq('id', editingJob.id).select('id').maybeSingle()
@@ -232,12 +285,48 @@ export default function ProjectsPage() {
       setSaving(false);
       return;
     }
+    let contactRows: ClientContact[] = [];
+    if (job.client_id) {
+      const { data, error: contactsError } = await supabase
+        .from('client_contacts')
+        .select('id, organization_id, client_id, name, phone, email, notes')
+        .eq('client_id', job.client_id)
+        .order('name');
+      if (contactsError) {
+        reportJobError(contactsError.message, contactsError.code);
+        setSaving(false);
+        return;
+      }
+      contactRows = (data ?? []) as ClientContact[];
+    }
     setClients((clientRows ?? []) as Client[]);
+    setClientContacts(contactRows);
     setEmployees((employeeRows ?? []) as Employee[]);
     setOrganizationId(job.organization_id);
+    setClientId(job.client_id ?? '');
+    setClientContactId(job.client_contact_id ?? '');
     setEditingJob(job);
     setShowForm(true);
     setSaving(false);
+  }
+
+  function handleOrganizationSaved(organization: ClientOrganization) {
+    setClients((current) =>
+      [...current.filter((client) => client.id !== organization.id), organization]
+        .sort((a, b) => a.name.localeCompare(b.name, 'mn')),
+    );
+    setClientId(organization.id);
+    setClientContactId('');
+    setShowOrganizationModal(false);
+  }
+
+  function handleContactSaved(contact: ClientContact) {
+    setClientContacts((current) =>
+      [...current.filter((item) => item.id !== contact.id), contact]
+        .sort((a, b) => a.name.localeCompare(b.name, 'mn')),
+    );
+    setClientContactId(contact.id);
+    setShowContactModal(false);
   }
 
   async function archiveJob(job: JobRow) {
@@ -245,10 +334,18 @@ export default function ProjectsPage() {
     setSaving(true);
     setError('');
     setErrorDetail('');
-    const { error: closeError } = await supabase.rpc('close_job', { p_job_id: job.id });
+    const { data, error: closeError } = await supabase.rpc('close_job_with_audit', {
+      p_job_id: job.id,
+      p_reason: null,
+    });
     setSaving(false);
     if (closeError) {
       reportJobError(closeError.message, closeError.code);
+      return;
+    }
+    const result = data as { success?: boolean; blockers?: string[] } | null;
+    if (!result?.success) {
+      reportJobError(`JOB_CLOSE_REQUIREMENTS_NOT_MET: ${(result?.blockers ?? []).join('; ')}`);
       return;
     }
     await load();
@@ -266,7 +363,19 @@ export default function ProjectsPage() {
         <div><p className="eyebrow">Ажлын бүртгэл ба явц</p><h1>Ажлууд</h1></div>
         <div className="header-actions">
           <input className="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ажил хайх" />
-          <button className="primary-button" onClick={() => setShowForm(true)} disabled={!organizationId}>+ Шинэ ажил</button>
+          <button
+            className="primary-button"
+            onClick={() => {
+              setEditingJob(null);
+              setClientId('');
+              setClientContactId('');
+              setClientContacts([]);
+              setShowForm(true);
+            }}
+            disabled={!organizationId}
+          >
+            + Шинэ ажил
+          </button>
         </div>
       </section>
       {error && <div className="form-error" role="alert"><p>{error}</p>{errorDetail && <details><summary>Алдааны дэлгэрэнгүй</summary><code>{errorDetail}</code></details>}</div>}
@@ -289,24 +398,82 @@ export default function ProjectsPage() {
             <p className="job-hint">Энд гэрээгээр тохирсон нийт үнийг оруулна. Нийт дүн танай байгууллагын дансанд бүрэн орсны дараа “Захиалагчийн төлбөр” хэсэгт нэг удаа бүртгэнэ.</p>
           </div>
           <fieldset className="task-checkboxes job-task-type">
-            <legend>Ажлын төрөл <span className="required">*</span></legend>
-            <p>Сонгосон төрлүүдийн явцыг ажлын дэлгэрэнгүй хэсэгт өөрчилнө.</p>
+            <legend>Ажлын төрөл <span className="optional">(сонголтоор)</span></legend>
+            <p>Сонгоогүй бол гүйцэтгэлийг ажлын дэлгэрэнгүй хэсэгт гараар дуусгаж болно.</p>
             <label><input type="checkbox" name="has_production" defaultChecked={editingJob?.has_production ?? false} /> Үйлдвэрлэл</label>
             <label><input type="checkbox" name="has_repair" defaultChecked={editingJob?.has_repair ?? false} /> Засвар</label>
             <label><input type="checkbox" name="has_transport" defaultChecked={editingJob?.has_transport ?? false} /> Зөөвөрлөлт</label>
             <label><input type="checkbox" name="has_installation" defaultChecked={editingJob?.has_installation ?? false} /> Угсралт</label>
             <label><input type="checkbox" name="has_electrical" defaultChecked={editingJob?.has_electrical ?? false} /> Цахилгааны холболт</label>
           </fieldset>
+          <div className="job-form-grid job-company-fields">
+            <div className="job-association-field">
+              <label htmlFor="job-client-id">Байгууллага</label>
+              <select
+                id="job-client-id"
+                name="client_id"
+                value={clientId}
+                onChange={(event) => {
+                  setClientId(event.target.value);
+                  setClientContactId('');
+                  setClientContacts([]);
+                }}
+              >
+                <option value="">Сонгоогүй</option>
+                {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+              </select>
+              <button type="button" className="text-button" onClick={() => setShowOrganizationModal(true)}>
+                + Шинэ байгууллага
+              </button>
+            </div>
+            <div className="job-association-field">
+              <label htmlFor="job-client-contact-id">Харилцах хүн</label>
+              <select
+                id="job-client-contact-id"
+                name="client_contact_id"
+                value={clientContactId}
+                disabled={!clientId}
+                onChange={(event) => setClientContactId(event.target.value)}
+              >
+                <option value="">
+                  {!clientId ? 'Эхлээд байгууллага сонгоно уу' : clientContacts.length ? 'Сонгоогүй' : 'Хүн бүртгэгдээгүй'}
+                </option>
+                {clientContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
+              </select>
+              <button
+                type="button"
+                className="text-button"
+                disabled={!clientId}
+                onClick={() => setShowContactModal(true)}
+              >
+                + Шинэ хүн
+              </button>
+            </div>
+          </div>
           <details className="job-optional-fields" open={Boolean(editingJob)}>
-            <summary>Нэмэлт мэдээлэл — харилцагч, хариуцагч, тайлбар</summary>
+            <summary>Нэмэлт мэдээлэл — хариуцагч, тайлбар</summary>
             <div className="job-form-grid">
-              <label>Харилцагч<select name="client_id" defaultValue={editingJob?.client_id ?? ''}><option value="">Сонгоогүй</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
               <label>Хариуцсан ажилтан<select name="responsible_employee_id" defaultValue={editingJob?.responsible_employee_id ?? ''}><option value="">Сонгоогүй</option>{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select></label>
               <label className="wide-field">Тайлбар<textarea name="description" rows={2} defaultValue={editingJob?.description ?? ''} /></label>
             </div>
           </details>
           <div className="job-form-actions"><button className="secondary-button" type="button" onClick={() => { setShowForm(false); setEditingJob(null); }}>Цуцлах</button><button className="primary-button" type="submit" disabled={saving}>{saving ? 'Хадгалж байна…' : editingJob ? 'Өөрчлөлт хадгалах' : 'Ажил бүртгэх'}</button></div>
         </form>
+      )}
+      {showOrganizationModal && organizationId && (
+        <OrganizationFormModal
+          tenantOrganizationId={organizationId}
+          onClose={() => setShowOrganizationModal(false)}
+          onSaved={handleOrganizationSaved}
+        />
+      )}
+      {showContactModal && organizationId && clientId && (
+        <ContactFormModal
+          tenantOrganizationId={organizationId}
+          clientId={clientId}
+          onClose={() => setShowContactModal(false)}
+          onSaved={handleContactSaved}
+        />
       )}
       <section className="project-grid">
         {loading ? (

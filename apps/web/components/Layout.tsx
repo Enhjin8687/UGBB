@@ -8,22 +8,21 @@ const SYSTEM_ADMIN_EMAIL = 'enkhjin.u1@gmail.com';
 
 const navigation = [
   { href: '/', label: 'Нүүр', short: 'Н' },
-  { href: '/clients', label: 'Харилцагч', short: 'Х' },
-  { href: '/organizations', label: 'Байгууллага', short: 'Б' },
-  { href: '/projects', label: 'Ажил', short: 'А' },
+  { href: '/projects', label: 'Ажлууд', short: 'А' },
+  { href: '/clients', label: 'Байгууллагууд', short: 'Б' },
   { href: '/employees', label: 'Ажилтан', short: 'Ж' },
   { href: '/accounting', label: 'Санхүү', short: 'С' },
-  { href: '/acts', label: 'Акт / Ибаримт', short: 'Б' },
+  { href: '/acts', label: 'Акт / Баримт', short: 'Б' },
 ];
 
 const roleNavigation: Record<string, string[]> = {
   owner: navigation.map((item) => item.href),
   admin: navigation.map((item) => item.href),
   manager: navigation.map((item) => item.href),
-  accountant: ['/', '/clients', '/organizations', '/projects', '/accounting', '/acts'],
-  worker: ['/', '/organizations', '/projects', '/employees'],
+  accountant: ['/', '/clients', '/projects', '/accounting', '/acts'],
+  worker: ['/', '/clients', '/projects', '/employees'],
   viewer: navigation.map((item) => item.href),
-  unassigned: ['/', '/organizations'],
+  unassigned: ['/'],
 };
 
 const roleLabels: Record<string, string> = {
@@ -49,10 +48,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const allowedNavigation = isSystemAdmin
     ? navigation
     : navigation.filter((item) => (roleNavigation[role] ?? roleNavigation.unassigned).includes(item.href));
+  const isTenantSetupRoute = router.pathname === '/organizations';
   const isForbiddenRoute =
     router.pathname.startsWith('/admin') && !isSystemAdmin ||
     !router.pathname.startsWith('/admin') &&
       router.pathname !== '/login' &&
+      !isTenantSetupRoute &&
       !allowedNavigation.some((item) =>
         router.pathname === item.href ||
         (item.href !== '/' && router.pathname.startsWith(`${item.href}/`)),
@@ -90,7 +91,6 @@ export function Layout({ children }: { children: ReactNode }) {
     : allowedNavigation;
   const displayName =
     (typeof user.user_metadata.username === 'string' && user.user_metadata.username) ||
-    user.email ||
     'Хэрэглэгч';
   const avatar = displayName.slice(0, 2).toUpperCase();
 
@@ -158,16 +158,40 @@ export function Layout({ children }: { children: ReactNode }) {
         <header className="topbar">
           <div>
             <small>UGBB систем</small>
-            <strong>{visibleNavigation.find((item) => item.href === router.pathname)?.label ?? 'Нүүр'}</strong>
+            <strong>
+              {visibleNavigation.find((item) =>
+                router.pathname === item.href ||
+                (item.href !== '/' && router.pathname.startsWith(`${item.href}/`)),
+              )?.label ?? (isTenantSetupRoute ? 'Өөрийн байгууллага' : 'Нүүр')}
+            </strong>
           </div>
           <div className="topbar-actions">
-            <span className="topbar-user">{user.email}</span>
             <button className="logout-top" onClick={signOut}>Гарах</button>
           </div>
         </header>
         {logoutError && <p className="inline-error" role="alert">{logoutError}</p>}
         <div className="page-content">{children}</div>
       </main>
+      <nav className="mobile-bottom-nav" aria-label="Гар утасны үндсэн цэс">
+        {[
+          { href: '/', label: 'Нүүр', icon: '⌂' },
+          { href: '/projects', label: 'Ажлууд', icon: '▤' },
+          { href: '/projects?new=1', label: 'Нэмэх', icon: '+' },
+          { href: '/accounting', label: 'Санхүү', icon: '₮' },
+        ].filter((item) =>
+          item.label === 'Нэмэх'
+            ? isSystemAdmin || ['owner', 'admin', 'manager'].includes(role)
+            : allowedNavigation.some((navItem) => navItem.href === item.href),
+        ).map((item) => {
+          const active = router.pathname === item.href || (item.href !== '/' && router.pathname.startsWith(item.href));
+          return (
+            <Link key={item.label} href={item.href} className={item.label === 'Нэмэх' ? 'mobile-nav-add' : active ? 'active' : ''}>
+              <span aria-hidden="true">{item.icon}</span>
+              <small>{item.label}</small>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }
